@@ -1,0 +1,32 @@
+name: Publish login timeline image
+on:
+  push:
+    branches: [main]
+    paths:
+      - '01-login-timeline/**'
+      - '.github/workflows/publish-login-timeline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/devbyalaa/login-timeline
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the sample
+        run: |
+          docker build -t "$IMAGE:$GITHUB_SHA" 01-login-timeline
+          docker run --rm "$IMAGE:$GITHUB_SHA" > actual.txt
+          diff -u 01-login-timeline/example-output.txt actual.txt
+          docker run --rm "$IMAGE:$GITHUB_SHA" events.csv --minutes 2 | grep -Fx 'Findings: 0'
+      - name: Publish tested image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
